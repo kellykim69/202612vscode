@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>모아 — 작은 게시판</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1e2432;
+      --muted: #7a8293;
+      --line: #e8eaf0;
+      --accent: #5b63e8;
+      --accent-dark: #484fc9;
+      --surface: #fff;
+      --canvas: #f6f7fb;
+      --shadow: 0 18px 50px rgba(31, 42, 75, .08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .topbar {
+      height: 76px;
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid rgba(232, 234, 240, .85);
+      background: rgba(255, 255, 255, .82);
+    }
+    .topbar-inner, main { width: min(960px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar-inner { display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 19px; font-weight: 800; letter-spacing: -.7px; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center;
+      color: white; background: linear-gradient(145deg, #7a81ff, #535bd9);
+      box-shadow: 0 5px 12px rgba(91, 99, 232, .25);
+    }
+    .brand-mark svg { width: 19px; height: 19px; }
+    .top-note { color: var(--muted); font-size: 13px; }
+    main { padding: 58px 0 80px; }
+    .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 29px; }
+    .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: 1.2px; }
+    h1 { margin: 0; font-size: clamp(28px, 4vw, 36px); letter-spacing: -1.5px; line-height: 1.2; }
+    .subtitle { margin: 11px 0 0; color: var(--muted); font-size: 14px; }
+    .search-box {
+      position: relative; margin-bottom: 16px;
+    }
+    .search-box svg {
+      position: absolute; top: 50%; left: 16px; width: 18px; height: 18px;
+      color: #9aa1af; pointer-events: none; transform: translateY(-50%);
+    }
+    .search-box input {
+      width: 100%; height: 48px; padding: 0 16px 0 44px; border: 1px solid var(--line);
+      border-radius: 13px; outline: none; color: var(--ink); background: #fff;
+      box-shadow: 0 5px 18px rgba(31, 42, 75, .035); font-size: 14px;
+      transition: border .15s, box-shadow .15s;
+    }
+    .search-box input::placeholder { color: #a6adba; }
+    .search-box input:focus { border-color: #9095f2; box-shadow: 0 0 0 3px rgba(91, 99, 232, .1); }
+    .button {
+      min-height: 44px; padding: 0 17px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border: 0; border-radius: 12px; color: #fff; background: var(--accent); font-size: 14px; font-weight: 700;
+      box-shadow: 0 6px 14px rgba(91, 99, 232, .2); transition: background .18s, transform .18s, box-shadow .18s;
+    }
+    .button:hover { background: var(--accent-dark); box-shadow: 0 8px 18px rgba(91, 99, 232, .26); transform: translateY(-1px); }
+    .button svg { width: 17px; height: 17px; }
+    .button.secondary {
+      color: #4c5363; background: #fff; border: 1px solid var(--line); box-shadow: none;
+    }
+    .button.secondary:hover { background: #f8f9fc; border-color: #d7dae4; }
+    .button.danger { color: #d94e5b; background: #fff; border: 1px solid #f2dadd; box-shadow: none; }
+    .button.danger:hover { background: #fff6f6; border-color: #eabcc1; }
+    .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+    .list-head {
+      min-height: 65px; padding: 0 25px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+    .list-title { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 750; }
+    .count { min-width: 23px; padding: 3px 7px; border-radius: 20px; color: var(--accent); background: #f0f1ff; font-size: 11px; text-align: center; }
+    .list-hint { color: #9aa1af; font-size: 12px; }
+    .post-row {
+      width: 100%; padding: 21px 25px; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      border: 0; border-bottom: 1px solid #f0f1f5; background: white; color: inherit; text-align: left;
+      transition: background .16s;
+    }
+    .post-row:last-child { border-bottom: 0; }
+    .post-row:hover { background: #fafaff; }
+    .post-copy { min-width: 0; }
+    .post-title { display: block; overflow: hidden; margin: 0 0 9px; font-size: 15px; font-weight: 700; letter-spacing: -.25px; text-overflow: ellipsis; white-space: nowrap; }
+    .post-preview { display: block; overflow: hidden; max-width: 660px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
+    .post-meta { flex: 0 0 auto; display: flex; align-items: center; gap: 13px; color: #8991a0; font-size: 12px; }
+    .post-author { color: #555d6c; font-weight: 650; }
+    .chevron { width: 16px; height: 16px; color: #aab0bd; }
+    .empty { padding: 72px 20px; text-align: center; }
+    .empty-icon { width: 52px; height: 52px; margin: 0 auto 15px; display: grid; place-items: center; border-radius: 17px; color: #737af1; background: #f0f1ff; }
+    .empty-icon svg { width: 25px; }
+    .empty h2 { margin: 0; font-size: 16px; }
+    .empty p { margin: 8px 0 19px; color: var(--muted); font-size: 13px; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .back-link {
+      margin: 0 0 22px; padding: 0; display: inline-flex; align-items: center; gap: 7px;
+      border: 0; color: #737b8b; background: transparent; font-size: 13px; font-weight: 650;
+    }
+    .back-link:hover { color: var(--accent); }
+    .back-link svg { width: 16px; height: 16px; }
+    .detail-panel { padding: clamp(24px, 5vw, 42px); }
+    .detail-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 22px; padding-bottom: 25px; border-bottom: 1px solid var(--line); }
+    .detail-title { margin: 2px 0 14px; font-size: clamp(23px, 4vw, 30px); letter-spacing: -1px; line-height: 1.4; word-break: break-word; }
+    .detail-meta { display: flex; flex-wrap: wrap; gap: 9px 15px; color: var(--muted); font-size: 12px; }
+    .detail-meta strong { color: #4e5666; }
+    .detail-actions { flex: 0 0 auto; display: flex; gap: 8px; }
+    .detail-content { min-height: 190px; padding: 29px 0 10px; color: #444c5b; font-size: 15px; line-height: 1.95; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .form-panel { padding: clamp(23px, 5vw, 38px); }
+    .form-heading { margin: 0 0 26px; font-size: 20px; letter-spacing: -.6px; }
+    .field { margin-bottom: 21px; }
+    .field label { display: block; margin-bottom: 9px; font-size: 13px; font-weight: 700; }
+    .field input, .field textarea {
+      width: 100%; padding: 13px 14px; border: 1px solid #e2e5ed; border-radius: 11px; outline: none;
+      color: var(--ink); background: #fff; font-size: 14px; transition: border .15s, box-shadow .15s;
+    }
+    .field input { height: 47px; }
+    .field textarea { min-height: 220px; resize: vertical; line-height: 1.7; }
+    .field input::placeholder, .field textarea::placeholder { color: #b0b5c0; }
+    .field input:focus, .field textarea:focus { border-color: #9095f2; box-shadow: 0 0 0 3px rgba(91, 99, 232, .1); }
+    .form-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 27px; }
+    .toast {
+      position: fixed; left: 50%; bottom: 28px; z-index: 5; padding: 12px 18px;
+      border-radius: 12px; color: #fff; background: #272c3a; box-shadow: 0 8px 28px rgba(20, 25, 40, .2);
+      font-size: 13px; opacity: 0; pointer-events: none; transform: translate(-50%, 10px); transition: .2s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 620px) {
+      .topbar { height: 64px; }
+      .topbar-inner, main { width: min(100% - 28px, 960px); }
+      main { padding-top: 39px; }
+      .top-note, .list-hint { display: none; }
+      .intro { align-items: flex-start; }
+      .intro .button { flex: 0 0 auto; min-height: 41px; padding: 0 12px; font-size: 13px; }
+      .post-row { padding: 19px 17px; align-items: flex-start; }
+      .post-preview { max-width: 65vw; }
+      .post-meta { flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 2px; }
+      .post-meta .date { white-space: nowrap; }
+      .chevron { display: none; }
+      .list-head { padding: 0 17px; }
+      .detail-top { flex-direction: column; }
+      .detail-actions { width: 100%; }
+      .detail-actions .button { flex: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3v-3.3A2.5 2.5 0 0 1 5 14.5v-8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 9h6m-6 3.5h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        모아
+      </div>
+      <span class="top-note">생각과 이야기를 차곡차곡</span>
+    </div>
+  </header>
+
+  <main>
+    <section id="listView" class="view active" aria-labelledby="pageTitle">
+      <div class="intro">
+        <div>
+          <p class="eyebrow">OUR LITTLE COMMUNITY</p>
+          <h1 id="pageTitle">이야기를 나눠요</h1>
+          <p class="subtitle">작은 생각도 편하게 남겨 보세요.</p>
+        </div>
+        <button class="button" id="newPostButton" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14m-7-7h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          새 글 쓰기
+        </button>
+      </div>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input id="searchInput" type="search" aria-label="게시글 제목 검색" placeholder="제목으로 게시글 검색">
+      </div>
+      <div class="panel">
+        <div class="list-head">
+          <div class="list-title">게시글 <span class="count" id="postCount">0</span></div>
+          <span class="list-hint">게시글을 선택하면 자세히 볼 수 있어요</span>
+        </div>
+        <div id="postList" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="detailView" class="view" aria-label="게시글 상세">
+      <button class="back-link" id="detailBack" type="button">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        목록으로
+      </button>
+      <article class="panel detail-panel">
+        <div class="detail-top">
+          <div>
+            <h2 class="detail-title" id="detailTitle"></h2>
+            <div class="detail-meta"><strong id="detailAuthor"></strong><span id="detailDate"></span></div>
+          </div>
+          <div class="detail-actions">
+            <button class="button secondary" id="editButton" type="button">수정</button>
+            <button class="button danger" id="deleteButton" type="button">삭제</button>
+          </div>
+        </div>
+        <div class="detail-content" id="detailContent"></div>
+      </article>
+    </section>
+
+    <section id="formView" class="view" aria-label="게시글 작성">
+      <button class="back-link" id="formBack" type="button">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        목록으로
+      </button>
+      <form class="panel form-panel" id="postForm">
+        <h2 class="form-heading" id="formHeading">새 글 작성</h2>
+        <div class="field">
+          <label for="titleInput">제목</label>
+          <input id="titleInput" name="title" maxlength="100" placeholder="제목을 입력해 주세요" required>
+        </div>
+        <div class="field">
+          <label for="authorInput">작성자</label>
+          <input id="authorInput" name="author" maxlength="30" placeholder="이름을 입력해 주세요" required>
+        </div>
+        <div class="field">
+          <label for="contentInput">내용</label>
+          <textarea id="contentInput" name="content" maxlength="10000" placeholder="나누고 싶은 이야기를 적어 주세요" required></textarea>
+        </div>
+        <div class="form-actions">
+          <button class="button secondary" id="cancelForm" type="button">취소</button>
+          <button class="button" type="submit" id="saveButton">등록하기</button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+      const STORAGE_KEY = "moa-board-posts-v1";
+      const samplePosts = [
+        {
+          id: "sample-welcome",
+          title: "모아 게시판에 오신 걸 환영해요!",
+          author: "모아지기",
+          content: "이곳은 우리의 작은 이야기를 나누는 공간이에요.\n\n일상에서 발견한 좋은 순간이나 함께 나누고 싶은 생각을 자유롭게 적어 주세요. 첫 게시글을 남겨 주셔서 고맙습니다!",
+          createdAt: "2026-12-20T09:30:00.000Z",
+          updatedAt: null
+        },
+        {
+          id: "sample-weekend",
+          title: "이번 주말엔 책 한 권 어때요?",
+          author: "하루",
+          content: "요즘 짧은 에세이를 읽고 있는데, 바쁜 하루 중 잠깐 쉬어 가는 기분이 들어 참 좋더라고요.\n\n여러분은 최근에 재미있게 읽은 책이 있나요? 추천해 주시면 주말에 읽어 볼게요 :)",
+          createdAt: "2026-12-21T02:15:00.000Z",
+          updatedAt: null
+        }
+      ];
+
+      const $ = (selector) => document.querySelector(selector);
+      const views = { list: $("#listView"), detail: $("#detailView"), form: $("#formView") };
+      const listElement = $("#postList");
+      const form = $("#postForm");
+      const searchInput = $("#searchInput");
+      let posts = loadPosts();
+      let selectedId = null;
+      let editingId = null;
+      let toastTimer;
+
+      function loadPosts() {
+        try {
+          const stored = localStorage.getItem(STORAGE_KEY);
+          if (stored === null) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(samplePosts));
+            return samplePosts.slice();
+          }
+          const parsed = JSON.parse(stored);
+          if (!Array.isArray(parsed) || !parsed.every(isValidPost)) throw new Error("저장된 게시글 데이터 형식이 올바르지 않습니다.");
+          return parsed;
+        } catch (error) {
+          console.error("게시글을 불러오지 못했습니다.", error);
+          alert("게시글을 불러오지 못했습니다. 브라우저 저장 공간을 확인해 주세요.");
+          return samplePosts.slice();
+        }
+      }
+
+      function isValidPost(post) {
+        return post && typeof post.id === "string" && typeof post.title === "string" &&
+          typeof post.author === "string" && typeof post.content === "string" &&
+          typeof post.createdAt === "string";
+      }
+
+      function savePosts() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+          return true;
+        } catch (error) {
+          console.error("게시글을 저장하지 못했습니다.", error);
+          alert("게시글을 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.");
+          return false;
+        }
+      }
+
+      function escapeText(value) {
+        return value.replace(/[&<>"']/g, (character) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[character]);
+      }
+
+      function formatDate(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "날짜 정보 없음";
+        return new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric" }).format(date);
+      }
+
+      function getPreview(content) {
+        const characters = Array.from(content.replace(/\s+/g, " ").trim());
+        return characters.length > 20 ? `${characters.slice(0, 20).join("")}…` : characters.join("");
+      }
+
+      function showView(name) {
+        Object.entries(views).forEach(([key, element]) => element.classList.toggle("active", key === name));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      function renderList() {
+        const query = searchInput.value.trim().toLocaleLowerCase("ko-KR");
+        const filtered = posts.filter((post) => post.title.toLocaleLowerCase("ko-KR").includes(query));
+        $("#postCount").textContent = String(filtered.length);
+        const sorted = [...filtered].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        if (!sorted.length) {
+          if (query) {
+            listElement.innerHTML = `<div class="empty">
+              <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div>
+              <h2>검색 결과가 없어요</h2><p>다른 제목으로 검색해 보세요.</p>
+              <button class="button secondary" type="button" data-action="clear-search">검색 초기화</button>
+            </div>`;
+            return;
+          }
+          listElement.innerHTML = `<div class="empty">
+            <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3v-3.3A2.5 2.5 0 0 1 5 14.5v-8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></div>
+            <h2>아직 게시글이 없어요</h2><p>첫 번째 이야기를 들려주세요.</p>
+            <button class="button" type="button" data-action="new">새 글 쓰기</button>
+          </div>`;
+          return;
+        }
+        listElement.innerHTML = sorted.map((post) => `
+          <button class="post-row" type="button" data-id="${escapeText(post.id)}" aria-label="${escapeText(post.title)} 상세 보기">
+            <span class="post-copy">
+              <span class="post-title">${escapeText(post.title)}</span>
+              <span class="post-preview">${escapeText(getPreview(post.content))}</span>
+            </span>
+            <span class="post-meta"><span class="post-author">${escapeText(post.author)}</span><span class="date">${formatDate(post.createdAt)}</span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </button>`).join("");
+      }
+
+      function renderDetail(id) {
+        const post = posts.find((item) => item.id === id);
+        if (!post) { renderList(); showView("list"); return; }
+        selectedId = id;
+        $("#detailTitle").textContent = post.title;
+        $("#detailAuthor").textContent = post.author;
+        $("#detailDate").textContent = `${formatDate(post.createdAt)}${post.updatedAt ? " · 수정됨" : ""}`;
+        $("#detailContent").textContent = post.content;
+        showView("detail");
+      }
+
+      function openForm(post) {
+        editingId = post ? post.id : null;
+        $("#formHeading").textContent = post ? "게시글 수정" : "새 글 작성";
+        $("#saveButton").textContent = post ? "수정 완료" : "등록하기";
+        $("#titleInput").value = post ? post.title : "";
+        $("#authorInput").value = post ? post.author : "";
+        $("#contentInput").value = post ? post.content : "";
+        showView("form");
+        $("#titleInput").focus();
+      }
+
+      function showToast(message) {
+        const toast = $("#toast");
+        toast.textContent = message;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2300);
+      }
+
+      function returnToList() {
+        renderList();
+        showView("list");
+      }
+
+      $("#newPostButton").addEventListener("click", () => openForm(null));
+      searchInput.addEventListener("input", renderList);
+      listElement.addEventListener("click", (event) => {
+        const row = event.target.closest("[data-id]");
+        if (row) renderDetail(row.dataset.id);
+        if (event.target.closest('[data-action="new"]')) openForm(null);
+        if (event.target.closest('[data-action="clear-search"]')) {
+          searchInput.value = "";
+          renderList();
+          searchInput.focus();
+        }
+      });
+      $("#detailBack").addEventListener("click", returnToList);
+      $("#formBack").addEventListener("click", returnToList);
+      $("#cancelForm").addEventListener("click", returnToList);
+      $("#editButton").addEventListener("click", () => {
+        const post = posts.find((item) => item.id === selectedId);
+        if (post) openForm(post);
+      });
+      $("#deleteButton").addEventListener("click", () => {
+        const post = posts.find((item) => item.id === selectedId);
+        if (!post || !confirm(`「${post.title}」 게시글을 삭제할까요?`)) return;
+        const previous = posts;
+        posts = posts.filter((item) => item.id !== selectedId);
+        if (!savePosts()) { posts = previous; return; }
+        showToast("게시글을 삭제했어요.");
+        returnToList();
+      });
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        const values = new FormData(form);
+        const now = new Date().toISOString();
+        const previous = posts;
+        if (editingId) {
+          posts = posts.map((post) => post.id === editingId ? {
+            ...post,
+            title: values.get("title").trim(),
+            author: values.get("author").trim(),
+            content: values.get("content").trim(),
+            updatedAt: now
+          } : post);
+          if (!savePosts()) { posts = previous; return; }
+          showToast("게시글을 수정했어요.");
+          renderDetail(editingId);
+        } else {
+          const post = {
+            id: window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+            title: values.get("title").trim(),
+            author: values.get("author").trim(),
+            content: values.get("content").trim(),
+            createdAt: now,
+            updatedAt: null
+          };
+          posts = [post, ...posts];
+          if (!savePosts()) { posts = previous; return; }
+          showToast("새 게시글을 등록했어요.");
+          renderDetail(post.id);
+        }
+      });
+
+      renderList();
+    })();
+  </script>
+</body>
+</html>
