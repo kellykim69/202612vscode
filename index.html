@@ -248,70 +248,62 @@
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script>
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
     (() => {
       "use strict";
-      const STORAGE_KEY = "moa-board-posts-v1";
-      const samplePosts = [
-        {
-          id: "sample-welcome",
-          title: "모아 게시판에 오신 걸 환영해요!",
-          author: "모아지기",
-          content: "이곳은 우리의 작은 이야기를 나누는 공간이에요.\n\n일상에서 발견한 좋은 순간이나 함께 나누고 싶은 생각을 자유롭게 적어 주세요. 첫 게시글을 남겨 주셔서 고맙습니다!",
-          createdAt: "2026-12-20T09:30:00.000Z",
-          updatedAt: null
-        },
-        {
-          id: "sample-weekend",
-          title: "이번 주말엔 책 한 권 어때요?",
-          author: "하루",
-          content: "요즘 짧은 에세이를 읽고 있는데, 바쁜 하루 중 잠깐 쉬어 가는 기분이 들어 참 좋더라고요.\n\n여러분은 최근에 재미있게 읽은 책이 있나요? 추천해 주시면 주말에 읽어 볼게요 :)",
-          createdAt: "2026-12-21T02:15:00.000Z",
-          updatedAt: null
-        }
-      ];
+      const supabase = createClient(
+        "https://fkdmuszrfrmnbvrwpiyg.supabase.co",
+        "sb_publishable_rwCeupav7Yej1-3hFsa1ZQ_Va9UtDfF"
+      );
 
       const $ = (selector) => document.querySelector(selector);
       const views = { list: $("#listView"), detail: $("#detailView"), form: $("#formView") };
       const listElement = $("#postList");
       const form = $("#postForm");
       const searchInput = $("#searchInput");
-      let posts = loadPosts();
+      let posts = [];
       let selectedId = null;
       let editingId = null;
       let toastTimer;
 
-      function loadPosts() {
-        try {
-          const stored = localStorage.getItem(STORAGE_KEY);
-          if (stored === null) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(samplePosts));
-            return samplePosts.slice();
-          }
-          const parsed = JSON.parse(stored);
-          if (!Array.isArray(parsed) || !parsed.every(isValidPost)) throw new Error("저장된 게시글 데이터 형식이 올바르지 않습니다.");
-          return parsed;
-        } catch (error) {
-          console.error("게시글을 불러오지 못했습니다.", error);
-          alert("게시글을 불러오지 못했습니다. 브라우저 저장 공간을 확인해 주세요.");
-          return samplePosts.slice();
-        }
+      function mapPost(row) {
+        return {
+          id: String(row.id),
+          title: row.title,
+          author: row.author_name,
+          content: row.content,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at
+        };
       }
 
-      function isValidPost(post) {
-        return post && typeof post.id === "string" && typeof post.title === "string" &&
-          typeof post.author === "string" && typeof post.content === "string" &&
-          typeof post.createdAt === "string";
+      function reportRequestError(action, error) {
+        const detail = error && typeof error.message === "string" ? error.message : String(error);
+        console.error(`${action} 실패:`, error);
+        alert(`${action}에 실패했어요.\n${detail}`);
       }
 
-      function savePosts() {
+      async function loadPosts() {
+        listElement.innerHTML = `<div class="empty"><h2>게시글을 불러오는 중이에요.</h2></div>`;
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
-          return true;
+          const { data, error } = await supabase
+            .from("posts")
+            .select("id, title, author_name, content, created_at, updated_at")
+            .order("created_at", { ascending: false });
+          if (error) throw error;
+          posts = data.map(mapPost);
+          renderList();
         } catch (error) {
-          console.error("게시글을 저장하지 못했습니다.", error);
-          alert("게시글을 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.");
-          return false;
+          reportRequestError("게시글 불러오기", error);
+          listElement.innerHTML = `<div class="empty">
+            <h2>게시글을 불러오지 못했어요.</h2>
+            <p class="load-error"></p>
+            <button class="button secondary" type="button" data-action="retry">다시 시도</button>
+          </div>`;
+          listElement.querySelector(".load-error").textContent =
+            error && typeof error.message === "string" ? error.message : String(error);
         }
       }
 
@@ -376,7 +368,8 @@
         selectedId = id;
         $("#detailTitle").textContent = post.title;
         $("#detailAuthor").textContent = post.author;
-        $("#detailDate").textContent = `${formatDate(post.createdAt)}${post.updatedAt ? " · 수정됨" : ""}`;
+        const wasUpdated = new Date(post.updatedAt).getTime() > new Date(post.createdAt).getTime();
+        $("#detailDate").textContent = `${formatDate(post.createdAt)}${wasUpdated ? " · 수정됨" : ""}`;
         $("#detailContent").textContent = post.content;
         showView("detail");
       }
@@ -408,6 +401,10 @@
       $("#newPostButton").addEventListener("click", () => openForm(null));
       searchInput.addEventListener("input", renderList);
       listElement.addEventListener("click", (event) => {
+        if (event.target.closest('[data-action="retry"]')) {
+          loadPosts();
+          return;
+        }
         const row = event.target.closest("[data-id]");
         if (row) renderDetail(row.dataset.id);
         if (event.target.closest('[data-action="new"]')) openForm(null);
@@ -424,49 +421,61 @@
         const post = posts.find((item) => item.id === selectedId);
         if (post) openForm(post);
       });
-      $("#deleteButton").addEventListener("click", () => {
+      $("#deleteButton").addEventListener("click", async () => {
         const post = posts.find((item) => item.id === selectedId);
         if (!post || !confirm(`「${post.title}」 게시글을 삭제할까요?`)) return;
-        const previous = posts;
-        posts = posts.filter((item) => item.id !== selectedId);
-        if (!savePosts()) { posts = previous; return; }
+        try {
+          const { error } = await supabase.from("posts").delete().eq("id", selectedId);
+          if (error) throw error;
+          posts = posts.filter((item) => item.id !== selectedId);
+        } catch (error) {
+          reportRequestError("게시글 삭제", error);
+          return;
+        }
         showToast("게시글을 삭제했어요.");
         returnToList();
       });
-      form.addEventListener("submit", (event) => {
+      form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!form.reportValidity()) return;
         const values = new FormData(form);
-        const now = new Date().toISOString();
-        const previous = posts;
-        if (editingId) {
-          posts = posts.map((post) => post.id === editingId ? {
-            ...post,
-            title: values.get("title").trim(),
-            author: values.get("author").trim(),
-            content: values.get("content").trim(),
-            updatedAt: now
-          } : post);
-          if (!savePosts()) { posts = previous; return; }
-          showToast("게시글을 수정했어요.");
-          renderDetail(editingId);
-        } else {
-          const post = {
-            id: window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-            title: values.get("title").trim(),
-            author: values.get("author").trim(),
-            content: values.get("content").trim(),
-            createdAt: now,
-            updatedAt: null
-          };
-          posts = [post, ...posts];
-          if (!savePosts()) { posts = previous; return; }
-          showToast("새 게시글을 등록했어요.");
-          renderDetail(post.id);
+        const postData = {
+          title: String(values.get("title") || "").trim(),
+          author_name: String(values.get("author") || "").trim(),
+          content: String(values.get("content") || "").trim()
+        };
+
+        try {
+          if (editingId !== null) {
+            const { data, error } = await supabase
+              .from("posts")
+              .update({ ...postData, updated_at: new Date().toISOString() })
+              .eq("id", editingId)
+              .select("id, title, author_name, content, created_at, updated_at")
+              .single();
+            if (error) throw error;
+            const updatedPost = mapPost(data);
+            posts = posts.map((post) => post.id === editingId ? updatedPost : post);
+            showToast("게시글을 수정했어요.");
+            renderDetail(editingId);
+          } else {
+            const { data, error } = await supabase
+              .from("posts")
+              .insert(postData)
+              .select("id, title, author_name, content, created_at, updated_at")
+              .single();
+            if (error) throw error;
+            const post = mapPost(data);
+            posts = [post, ...posts];
+            showToast("새 게시글을 등록했어요.");
+            renderDetail(post.id);
+          }
+        } catch (error) {
+          reportRequestError(editingId !== null ? "게시글 수정" : "게시글 등록", error);
         }
       });
 
-      renderList();
+      loadPosts();
     })();
   </script>
 </body>
