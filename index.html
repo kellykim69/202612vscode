@@ -47,6 +47,23 @@
     .brand-mark svg { width: 19px; height: 19px; }
     .top-note { color: var(--muted); font-size: 13px; }
     main { padding: 58px 0 80px; }
+    .auth-panel {
+      margin-bottom: 28px; padding: 18px 20px; display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; border: 1px solid var(--line); border-radius: 15px; background: #fff;
+    }
+    .auth-title { margin: 0 0 5px; font-size: 14px; font-weight: 750; }
+    .auth-description { margin: 0; color: var(--muted); font-size: 12px; }
+    .auth-form { display: flex; align-items: flex-end; gap: 8px; }
+    .auth-field label { display: block; margin-bottom: 5px; font-size: 11px; font-weight: 700; }
+    .auth-field input {
+      width: 160px; height: 38px; padding: 0 10px; border: 1px solid #e2e5ed; border-radius: 9px;
+      outline: none; color: var(--ink); background: #fff; font-size: 12px;
+    }
+    .auth-field input:focus { border-color: #9095f2; box-shadow: 0 0 0 3px rgba(91, 99, 232, .1); }
+    .auth-panel .button { min-height: 38px; padding: 0 12px; border-radius: 9px; font-size: 12px; }
+    .auth-actions { display: flex; align-items: center; gap: 10px; }
+    .auth-email { color: #555d6c; font-size: 13px; font-weight: 650; }
+    .auth-notice { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
     .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 29px; }
     .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 12px; font-weight: 750; letter-spacing: 1.2px; }
     h1 { margin: 0; font-size: clamp(28px, 4vw, 36px); letter-spacing: -1.5px; line-height: 1.2; }
@@ -144,6 +161,12 @@
       .topbar-inner, main { width: min(100% - 28px, 960px); }
       main { padding-top: 39px; }
       .top-note, .list-hint { display: none; }
+      .auth-panel { align-items: stretch; flex-direction: column; }
+      .auth-form { flex-wrap: wrap; }
+      .auth-field { flex: 1 1 130px; }
+      .auth-field input { width: 100%; }
+      .auth-form .button { flex: 1 1 auto; }
+      .auth-actions { justify-content: space-between; }
       .intro { align-items: flex-start; }
       .intro .button { flex: 0 0 auto; min-height: 41px; padding: 0 12px; font-size: 13px; }
       .post-row { padding: 19px 17px; align-items: flex-start; }
@@ -175,6 +198,29 @@
   </header>
 
   <main>
+    <section class="auth-panel" aria-label="계정">
+      <div>
+        <h2 class="auth-title">내 게시글 관리</h2>
+        <p class="auth-description">로그인하면 내가 쓴 글을 수정하거나 삭제할 수 있어요.</p>
+        <p class="auth-notice" id="authNotice" role="status" aria-live="polite"></p>
+      </div>
+      <form class="auth-form" id="authForm">
+        <div class="auth-field">
+          <label for="authEmail">이메일</label>
+          <input id="authEmail" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="auth-field">
+          <label for="authPassword">비밀번호</label>
+          <input id="authPassword" name="password" type="password" autocomplete="current-password" minlength="6" required>
+        </div>
+        <button class="button" type="submit" id="loginButton">로그인</button>
+        <button class="button secondary" type="button" id="signupButton">회원가입</button>
+      </form>
+      <div class="auth-actions" id="signedInPanel" hidden>
+        <span class="auth-email" id="signedInEmail"></span>
+        <button class="button secondary" type="button" id="signOutButton">로그아웃</button>
+      </div>
+    </section>
     <section id="listView" class="view active" aria-labelledby="pageTitle">
       <div class="intro">
         <div>
@@ -212,8 +258,8 @@
             <div class="detail-meta"><strong id="detailAuthor"></strong><span id="detailDate"></span></div>
           </div>
           <div class="detail-actions">
-            <button class="button secondary" id="editButton" type="button">수정</button>
-            <button class="button danger" id="deleteButton" type="button">삭제</button>
+            <button class="button secondary" id="editButton" type="button" hidden>수정</button>
+            <button class="button danger" id="deleteButton" type="button" hidden>삭제</button>
           </div>
         </div>
         <div class="detail-content" id="detailContent"></div>
@@ -262,8 +308,10 @@
       const views = { list: $("#listView"), detail: $("#detailView"), form: $("#formView") };
       const listElement = $("#postList");
       const form = $("#postForm");
+      const authForm = $("#authForm");
       const searchInput = $("#searchInput");
       let posts = [];
+      let currentUser = null;
       let selectedId = null;
       let editingId = null;
       let toastTimer;
@@ -271,6 +319,7 @@
       function mapPost(row) {
         return {
           id: String(row.id),
+          authorId: row.author_id,
           title: row.title,
           author: row.author_name,
           content: row.content,
@@ -290,7 +339,7 @@
         try {
           const { data, error } = await supabase
             .from("posts")
-            .select("id, title, author_name, content, created_at, updated_at")
+            .select("id, author_id, title, author_name, content, created_at, updated_at")
             .order("created_at", { ascending: false });
           if (error) throw error;
           posts = data.map(mapPost);
@@ -371,6 +420,9 @@
         const wasUpdated = new Date(post.updatedAt).getTime() > new Date(post.createdAt).getTime();
         $("#detailDate").textContent = `${formatDate(post.createdAt)}${wasUpdated ? " · 수정됨" : ""}`;
         $("#detailContent").textContent = post.content;
+        const canManage = currentUser !== null && post.authorId === currentUser.id;
+        $("#editButton").hidden = !canManage;
+        $("#deleteButton").hidden = !canManage;
         showView("detail");
       }
 
@@ -398,6 +450,74 @@
         showView("list");
       }
 
+      function renderAuthState() {
+        const signedIn = currentUser !== null;
+        authForm.hidden = signedIn;
+        $("#signedInPanel").hidden = !signedIn;
+        $("#signedInEmail").textContent = signedIn ? currentUser.email : "";
+        $("#authPassword").autocomplete = signedIn ? "current-password" : "new-password";
+        if (selectedId !== null && views.detail.classList.contains("active")) {
+          const post = posts.find((item) => item.id === selectedId);
+          const canManage = currentUser !== null && post && post.authorId === currentUser.id;
+          $("#editButton").hidden = !canManage;
+          $("#deleteButton").hidden = !canManage;
+        }
+      }
+
+      function setAuthNotice(message) {
+        $("#authNotice").textContent = message;
+      }
+
+      authForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!authForm.reportValidity()) return;
+        const values = new FormData(authForm);
+        const email = String(values.get("email") || "").trim();
+        const password = String(values.get("password") || "");
+        try {
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          $("#authPassword").value = "";
+          setAuthNotice("");
+          showToast("로그인했어요.");
+        } catch (error) {
+          reportRequestError("로그인", error);
+        }
+      });
+
+      $("#signupButton").addEventListener("click", async () => {
+        if (!authForm.reportValidity()) return;
+        const values = new FormData(authForm);
+        const email = String(values.get("email") || "").trim();
+        const password = String(values.get("password") || "");
+        try {
+          const { data, error } = await supabase.auth.signUp({ email, password });
+          if (error) throw error;
+          $("#authPassword").value = "";
+          setAuthNotice(data.session
+            ? "회원가입이 완료됐어요."
+            : "가입 확인 이메일을 보냈어요. 이메일 인증 후 로그인해 주세요.");
+        } catch (error) {
+          reportRequestError("회원가입", error);
+        }
+      });
+
+      $("#signOutButton").addEventListener("click", async () => {
+        try {
+          const { error } = await supabase.auth.signOut();
+          if (error) throw error;
+          showToast("로그아웃했어요.");
+        } catch (error) {
+          reportRequestError("로그아웃", error);
+        }
+      });
+
+      supabase.auth.onAuthStateChange((_event, session) => {
+        currentUser = session ? session.user : null;
+        renderAuthState();
+        renderList();
+      });
+
       $("#newPostButton").addEventListener("click", () => openForm(null));
       searchInput.addEventListener("input", renderList);
       listElement.addEventListener("click", (event) => {
@@ -419,14 +539,21 @@
       $("#cancelForm").addEventListener("click", returnToList);
       $("#editButton").addEventListener("click", () => {
         const post = posts.find((item) => item.id === selectedId);
-        if (post) openForm(post);
+        if (post && currentUser !== null && post.authorId === currentUser.id) openForm(post);
       });
       $("#deleteButton").addEventListener("click", async () => {
         const post = posts.find((item) => item.id === selectedId);
-        if (!post || !confirm(`「${post.title}」 게시글을 삭제할까요?`)) return;
+        if (!post || currentUser === null || post.authorId !== currentUser.id ||
+            !confirm(`「${post.title}」 게시글을 삭제할까요?`)) return;
         try {
-          const { error } = await supabase.from("posts").delete().eq("id", selectedId);
+          const { data, error } = await supabase
+            .from("posts")
+            .delete()
+            .eq("id", selectedId)
+            .eq("author_id", currentUser.id)
+            .select("id");
           if (error) throw error;
+          if (!data.length) throw new Error("삭제할 권한이 없거나 게시글이 이미 삭제됐어요.");
           posts = posts.filter((item) => item.id !== selectedId);
         } catch (error) {
           reportRequestError("게시글 삭제", error);
@@ -447,11 +574,17 @@
 
         try {
           if (editingId !== null) {
+            if (currentUser === null || !posts.some((post) =>
+              post.id === editingId && post.authorId === currentUser.id
+            )) {
+              throw new Error("본인이 작성한 게시글만 수정할 수 있어요.");
+            }
             const { data, error } = await supabase
               .from("posts")
               .update({ ...postData, updated_at: new Date().toISOString() })
               .eq("id", editingId)
-              .select("id, title, author_name, content, created_at, updated_at")
+              .eq("author_id", currentUser.id)
+              .select("id, author_id, title, author_name, content, created_at, updated_at")
               .single();
             if (error) throw error;
             const updatedPost = mapPost(data);
@@ -461,8 +594,8 @@
           } else {
             const { data, error } = await supabase
               .from("posts")
-              .insert(postData)
-              .select("id, title, author_name, content, created_at, updated_at")
+              .insert({ ...postData, author_id: currentUser ? currentUser.id : null })
+              .select("id, author_id, title, author_name, content, created_at, updated_at")
               .single();
             if (error) throw error;
             const post = mapPost(data);
